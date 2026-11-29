@@ -2,6 +2,10 @@ package eu.kanade.presentation.home
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Public
@@ -55,6 +60,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -81,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,7 +105,12 @@ import eu.kanade.tachiyomi.ui.home.HomeSourceDialogItem
 import eu.kanade.tachiyomi.ui.home.HomeSourceFilter
 import eu.kanade.tachiyomi.ui.home.HomeTabOption
 import eu.kanade.tachiyomi.ui.home.model.HomeItem
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.launch
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.interactor.GetHistory
+import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -106,6 +119,8 @@ import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.primaryTextColor
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,15 +147,31 @@ fun HomeScreen(
     onOpenWebView: (Long?) -> Unit = {},
     onHelpClick: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     var isFilterRowVisible by remember { mutableStateOf(true) }
+    var isFabVisible by remember { mutableStateOf(true) }
+
+    val resumeChapter by produceState<Chapter?>(initialValue = null) {
+        val getHistory = Injekt.get<GetHistory>()
+        val getNextChapters = Injekt.get<GetNextChapters>()
+        getHistory.subscribe("")
+            .collect {
+                value = withIOContext {
+                    getNextChapters.await(onlyUnread = false).firstOrNull()
+                }
+            }
+    }
+
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val delta = available.y
                 if (delta < -10f) {
                     isFilterRowVisible = false
+                    isFabVisible = false
                 } else if (delta > 10f) {
                     isFilterRowVisible = true
+                    isFabVisible = true
                 }
                 return Offset.Zero
             }
@@ -297,6 +328,39 @@ fun HomeScreen(
                     )
                 }
                 null -> Unit
+            }
+
+            val isError = when {
+                state.availableSources.isEmpty() -> true
+                state.selectedTab == HomeTabOption.LatestChapters && state.latestError != null && state.latestChaptersItems.isEmpty() -> true
+                state.selectedTab == HomeTabOption.DiscoverManga && state.discoverError != null && state.discoverItems.isEmpty() -> true
+                else -> false
+            }
+
+            AnimatedVisibility(
+                visible = isFabVisible && resumeChapter != null && !isError,
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+            ) {
+                FloatingActionButton(
+                    onClick = {
+                        resumeChapter?.let { chapter ->
+                            val intent = ReaderActivity.newIntent(context, chapter.mangaId, chapter.id)
+                            context.startActivity(intent)
+                        }
+                    },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(MR.strings.action_resume),
+                    )
+                }
             }
         }
     }
