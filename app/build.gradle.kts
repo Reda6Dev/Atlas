@@ -31,8 +31,8 @@ android {
     defaultConfig {
         applicationId = "com.reda6dev.atlas"
 
-        versionCode = 88
-        versionName = "1.14.8"
+        versionCode = 89
+        versionName = "1.14.9"
 
         buildConfigField("String", "UPSTREAM_VERSION", """"0.20.1"""")
 

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <changelog bulletedList="true">
+    <changelogversion versionName="1.14.9" changeDate="November 2026">
+        <changelogtext>خيار جديد في إعدادات الفصول: «إخفاء الفصول المكررة» لإخفاء الفصول التي تظهر مرتين في بعض المصادر.</changelogtext>
+        <changelogtext>New option in chapter settings: "Hide duplicate chapters" to hide chapters that appear twice in some sources.</changelogtext>
+    </changelogversion>
     <changelogversion versionName="1.14.8" changeDate="November 2026">
         <changelogtext>رسائل الأخطاء المعرّبة، وسحب أنعم بين تبويبات صفحة العمل، وتحديث شاشة «حول» وروابط المساعدة، وزر «متابعة القراءة» في الشاشة الرئيسية.</changelogtext>
         <changelogtext>Localized error messages, smoother swiping between manga page tabs, updated About screen &amp; help links, and added Continue Reading button on Home screen.</changelogtext>
