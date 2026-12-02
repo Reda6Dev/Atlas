@@ -1381,6 +1381,24 @@ class MangaScreenModel(
     }
 
     /**
+     * Sets the duplicate filter and requests an UI update.
+     * @param state whether to hide duplicate chapters, show only duplicates, or show all.
+     */
+    fun setDuplicateFilter(state: TriState) {
+        val manga = successState?.manga ?: return
+
+        val flag = when (state) {
+            TriState.DISABLED -> Manga.SHOW_ALL
+            TriState.ENABLED_IS -> Manga.CHAPTER_SHOW_NOT_DUPLICATES
+            TriState.ENABLED_NOT -> Manga.CHAPTER_SHOW_DUPLICATES
+        }
+
+        screenModelScope.launchNonCancellable {
+            setMangaChapterFlags.awaitSetDuplicateFilter(manga, flag)
+        }
+    }
+
+    /**
      * Sets the active display mode.
      * @param mode the mode to set.
      */
@@ -1737,11 +1755,58 @@ class MangaScreenModel(
                 val unreadFilter = manga.unreadFilter
                 val downloadedFilter = manga.downloadedFilter
                 val bookmarkedFilter = manga.bookmarkedFilter
+                val duplicateFilter = manga.duplicateFilter
                 return asSequence()
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
                     .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
+                    .let { sequence ->
+                        when (duplicateFilter) {
+                            TriState.ENABLED_IS -> sequence.filterDuplicates()
+                            TriState.ENABLED_NOT -> sequence.filterOnlyDuplicates()
+                            TriState.DISABLED -> sequence
+                        }
+                    }
                     .sortedWith { (chapter1), (chapter2) -> getChapterSort(manga).invoke(chapter1, chapter2) }
+            }
+
+            private fun Sequence<ChapterList.Item>.filterDuplicates(): Sequence<ChapterList.Item> {
+                val itemPriority = compareBy<ChapterList.Item>(
+                    { it.chapter.read },
+                    { it.isDownloaded },
+                    { it.chapter.bookmark },
+                    { it.chapter.dateUpload },
+                    { it.chapter.id },
+                )
+                return groupBy { item ->
+                    if (item.chapter.chapterNumber > -1.0 && item.chapter.isRecognizedNumber) {
+                        item.chapter.chapterNumber
+                    } else {
+                        item.chapter.name.trim()
+                    }
+                }
+                    .values
+                    .asSequence()
+                    .map { group -> group.maxWith(itemPriority) }
+            }
+
+            private fun Sequence<ChapterList.Item>.filterOnlyDuplicates(): Sequence<ChapterList.Item> {
+                val groups = groupBy { item ->
+                    if (item.chapter.chapterNumber > -1.0 && item.chapter.isRecognizedNumber) {
+                        item.chapter.chapterNumber
+                    } else {
+                        item.chapter.name.trim()
+                    }
+                }
+                val duplicateKeys = groups.filter { it.value.size > 1 }.keys
+                return filter { item ->
+                    val key = if (item.chapter.chapterNumber > -1.0 && item.chapter.isRecognizedNumber) {
+                        item.chapter.chapterNumber
+                    } else {
+                        item.chapter.name.trim()
+                    }
+                    key in duplicateKeys
+                }
             }
         }
     }

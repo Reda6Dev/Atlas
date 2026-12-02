@@ -35,6 +35,15 @@ class SetMangaChapterFlags(
         )
     }
 
+    suspend fun awaitSetDuplicateFilter(manga: Manga, flag: Long): Boolean {
+        return mangaRepository.update(
+            MangaUpdate(
+                id = manga.id,
+                chapterFlags = manga.chapterFlags.setFlag(flag, Manga.CHAPTER_DUPLICATE_MASK),
+            ),
+        )
+    }
+
     suspend fun awaitSetDisplayMode(manga: Manga, flag: Long): Boolean {
         return mangaRepository.update(
             MangaUpdate(
